@@ -7,9 +7,9 @@ $disable_utf8_flag = false;
 
 $host	= 'localhost';
 $port	= '3306';
-$login	= 'root';
-$pass = '';
-$dbase	= 'openemr';
+$login	= 'softnear_open_emr';
+$pass = ' c]%.DiiS6,C)';
+$dbase	= 'softnear_open_emr';
 $db_encoding	= 'utf8mb4';
 
 $sqlconf = array();
