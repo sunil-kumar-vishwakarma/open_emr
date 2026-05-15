@@ -1474,6 +1474,174 @@ $oemr_ui = new OemrUI($arrOeUiSettings);
                 <div class="col-md-4">
                     <!-- start right column div -->
                     <?php
+                    $absCanSeeGroupPatients = AclMain::aclCheckCore('patients', 'demo') && !empty($pid);
+                    $absCanOpenGroupRoster = AclMain::aclCheckCore('groups', 'glog', '', ['view']);
+
+                    if ($absCanSeeGroupPatients) {
+                        $participantStatusTitles = [
+                            '10' => xl('Active'),
+                            '20' => xl('Discharged'),
+                        ];
+                        $gSbRes = sqlStatement(
+                            "SELECT gp.group_id, tg.group_name
+                             FROM therapy_groups_participants gp
+                             INNER JOIN therapy_groups tg ON tg.group_id = gp.group_id
+                             WHERE gp.pid = ?
+                             ORDER BY tg.group_name",
+                            [$pid]
+                        );
+                        $absGroupRows = [];
+                        while ($growSb = sqlFetchArray($gSbRes)) {
+                            $absGroupRows[] = $growSb;
+                        }
+
+                        $absGroupCohortSb = '';
+                        $absGroupCohortSb .= '<section class="card mb-2"><div class="card-body p-2">';
+                        $absGroupCohortSb .= '<h6 class="card-title mb-2 font-weight-bolder">' . xlt('Group patients') . '</h6>';
+
+                        if (empty($absGroupRows)) {
+                            $absGroupCohortSb .= '<p class="mb-0 small text-muted">' . xlt('This patient is not enrolled in any therapy group.') . '</p>';
+                            if ($absCanOpenGroupRoster) {
+                                $absGroupCohortSb .= '<p class="mb-0 mt-2 small"><a href="#" class="abs-therapy-groups-popup-trigger">' . xlt('Open therapy groups') . '</a></p>';
+                            }
+                        } else {
+                            foreach ($absGroupRows as $growSb2) {
+                                $gidSb = (int) $growSb2['group_id'];
+                                $gnameSb = htmlspecialchars((string) ($growSb2['group_name'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                $absGroupCohortSb .= '<div class="mb-3"><div class="d-flex justify-content-between align-items-baseline flex-wrap"><strong>'
+                                    . $gnameSb . '</strong>';
+                                if ($absCanOpenGroupRoster) {
+                                    $rosterUrl = $GLOBALS['rootdir'] . '/therapy_groups/index.php?method=groupParticipants&group_id=' . $gidSb;
+                                    $absGroupCohortSb .= '<a class="small" href="' . attr($rosterUrl) . '">' . xlt('Group roster') . '</a>';
+                                }
+                                $absGroupCohortSb .= '</div>';
+                                $absGroupCohortSb .= '<ul class="list-unstyled mb-0 pl-2 small mt-1">';
+                                $mSbRes = sqlStatement(
+                                    "SELECT gp.group_patient_status, p.pid, p.fname, p.lname
+                                     FROM therapy_groups_participants gp
+                                     INNER JOIN patient_data p ON p.pid = gp.pid
+                                     WHERE gp.group_id = ?
+                                     ORDER BY p.lname, p.fname, p.pid",
+                                    [$gidSb]
+                                );
+                                while ($mSb = sqlFetchArray($mSbRes)) {
+                                    $otPid = (int) $mSb['pid'];
+                                    $stKey = (string) (int) $mSb['group_patient_status'];
+                                    $stTitle = $participantStatusTitles[$stKey] ?? $stKey;
+                                    $nm = htmlspecialchars(trim(($mSb['lname'] ?? '') . ', ' . ($mSb['fname'] ?? '')), ENT_QUOTES, 'UTF-8');
+                                    $cur = ($otPid === (int) $pid) ? ' (' . xlt('current') . ')' : '';
+                                    $demUrl = $GLOBALS['rootdir'] . '/patient_file/summary/demographics.php?set_pid=' . $otPid;
+                                    $absGroupCohortSb .= '<li class="mb-1">';
+                                    if ($otPid === (int) $pid) {
+                                        $absGroupCohortSb .= '<span>' . $nm . $cur . '</span> — <span class="text-muted">' . text($stTitle) . '</span>';
+                                    } else {
+                                        $absGroupCohortSb .= '<a href="' . attr($demUrl) . '">' . $nm . '</a> — <span class="text-muted">' . text($stTitle) . '</span>';
+                                    }
+                                    $absGroupCohortSb .= '</li>';
+                                }
+                                $absGroupCohortSb .= '</ul></div>';
+                            }
+                        }
+                        $absGroupCohortSb .= '</div></section>';
+                        echo $absGroupCohortSb;
+                        if ($absCanOpenGroupRoster && empty($absGroupRows)) {
+                            $absTgListUrl = $GLOBALS['rootdir'] . '/therapy_groups/index.php?method=listGroups';
+                            $absTgAjaxUrl = $GLOBALS['webroot'] . '/interface/patient_file/summary/therapy_groups_top_ten_ajax.php';
+                            ?>
+                            <div class="modal fade" id="absTherapyGroupsTopModal" tabindex="-1" role="dialog" aria-hidden="true">
+                                <div class="modal-dialog modal-lg" role="document">
+                                    <div class="modal-content">
+                                        <div class="modal-header">
+                                            <h5 class="modal-title"><?php echo xlt('Therapy groups (latest 10)'); ?></h5>
+                                            <button type="button" class="close" data-dismiss="modal" aria-label="<?php echo xla('Close'); ?>">
+                                                <span aria-hidden="true">&times;</span>
+                                            </button>
+                                        </div>
+                                        <div class="modal-body">
+                                            <p class="abs-tg-loading mb-0"><?php echo xlt('Loading'); ?>...</p>
+                                            <div class="abs-tg-error alert alert-danger d-none" role="alert"></div>
+                                            <p class="abs-tg-empty d-none text-muted mb-0"><?php echo xlt('No therapy groups found.'); ?></p>
+                                            <div class="table-responsive abs-tg-tablewrap d-none">
+                                                <table class="table table-sm table-striped abs-tg-table mb-0">
+                                                    <thead>
+                                                        <tr>
+                                                            <th><?php echo xlt('ID'); ?></th>
+                                                            <th><?php echo xlt('Name'); ?></th>
+                                                            <th><?php echo xlt('Start date'); ?></th>
+                                                            <th><?php echo xlt('Status'); ?></th>
+                                                            <th></th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody></tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <a class="btn btn-secondary btn-sm" href="<?php echo attr($absTgListUrl); ?>"><?php echo xlt('Full list'); ?></a>
+                                            <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal"><?php echo xlt('Close'); ?></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <script>
+                            (function () {
+                                const absTgAjaxUrl = <?php echo js_escape($absTgAjaxUrl); ?>;
+                                const absTgCsrf = <?php echo js_escape(CsrfUtils::collectCsrfToken()); ?>;
+                                const absTgRootdir = <?php echo js_escape($GLOBALS['rootdir']); ?>;
+                                const msgLoadErr = <?php echo xlj('Unable to load therapy groups.'); ?>;
+                                const msgRoster = <?php echo xlj('Roster'); ?>;
+                                $(function () {
+                                    $(document).on('click', '.abs-therapy-groups-popup-trigger', function (e) {
+                                        e.preventDefault();
+                                        $('#absTherapyGroupsTopModal').modal('show');
+                                    });
+                                    $('#absTherapyGroupsTopModal').on('show.bs.modal', function () {
+                                        const $m = $(this);
+                                        $m.find('.abs-tg-loading').removeClass('d-none');
+                                        $m.find('.abs-tg-error').addClass('d-none').text('');
+                                        $m.find('.abs-tg-empty').addClass('d-none');
+                                        $m.find('.abs-tg-tablewrap').addClass('d-none');
+                                        $m.find('.abs-tg-table tbody').empty();
+                                        const fd = new FormData();
+                                        fd.append('csrf_token_form', absTgCsrf);
+                                        fetch(absTgAjaxUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+                                            .then(function (r) { return r.json(); })
+                                            .then(function (data) {
+                                                $m.find('.abs-tg-loading').addClass('d-none');
+                                                if (!data || !data.ok) {
+                                                    $m.find('.abs-tg-error').removeClass('d-none').text(msgLoadErr);
+                                                    return;
+                                                }
+                                                const groups = data.groups || [];
+                                                if (groups.length === 0) {
+                                                    $m.find('.abs-tg-empty').removeClass('d-none');
+                                                    return;
+                                                }
+                                                const $tb = $m.find('.abs-tg-table tbody');
+                                                groups.forEach(function (g) {
+                                                    const rosterHref = absTgRootdir + '/therapy_groups/index.php?method=groupParticipants&group_id=' + encodeURIComponent(g.group_id);
+                                                    const $tr = $('<tr>');
+                                                    $('<td>').text(g.group_id).appendTo($tr);
+                                                    $('<td>').text(g.group_name).appendTo($tr);
+                                                    $('<td>').text(g.group_start_date).appendTo($tr);
+                                                    $('<td>').text(g.group_status).appendTo($tr);
+                                                    const $a = $('<a class="small">').attr('href', rosterHref).text(msgRoster);
+                                                    $('<td>').append($a).appendTo($tr);
+                                                    $tb.append($tr);
+                                                });
+                                                $m.find('.abs-tg-tablewrap').removeClass('d-none');
+                                            })
+                                            .catch(function () {
+                                                $m.find('.abs-tg-loading').addClass('d-none');
+                                                $m.find('.abs-tg-error').removeClass('d-none').text(msgLoadErr);
+                                            });
+                                    });
+                                });
+                            })();
+                            </script>
+                            <?php
+                        }
+                    }
                     // it's important enough to always show it
                     $portalCard = new PortalCard($GLOBALS);
 

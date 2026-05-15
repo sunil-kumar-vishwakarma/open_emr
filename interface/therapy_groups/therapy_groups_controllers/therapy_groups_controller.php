@@ -53,7 +53,7 @@ class TherapyGroupsController extends BaseController
     {
         $participant_statuses = array(
                 '10' => xl('Active'),
-                '20' => xl('Not active')
+                '20' => xl('Discharged')
         );
         return $participant_statuses;
     }

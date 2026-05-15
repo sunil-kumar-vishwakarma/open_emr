@@ -24,9 +24,23 @@ use OpenEMR\Common\Acl\AclMain;
 
 
 <?php require 'header.php'; ?>
-<?php if ($view || $edit) { ?>
+<?php if ($view || $edit) {
+    $abs_tg_back_dash_url = '';
+    if (AclMain::aclCheckCore('patients', 'demo')) {
+        $abs_tg_back_dash_url = $GLOBALS['rootdir'] . '/patient_file/summary/demographics.php';
+        $abs_tg_sess_pid = empty($_SESSION['pid']) ? 0 : (int) $_SESSION['pid'];
+        if ($abs_tg_sess_pid > 0) {
+            $abs_tg_back_dash_url .= '?set_pid=' . $abs_tg_sess_pid;
+        }
+    }
+    ?>
 <div id="therapy_groups_list_container" class="container">
   <div class="hidden title"><?php echo xlt('Therapy Group Finder');?></div>
+    <?php if ($abs_tg_back_dash_url !== '') { ?>
+        <div class="mb-2">
+            <a class="btn btn-secondary" href="<?php echo attr($abs_tg_back_dash_url); ?>" onclick="if (typeof top !== 'undefined' && top.restoreSession) { top.restoreSession(); }"><?php echo xlt('Back to patient dashboard'); ?></a>
+        </div>
+    <?php } ?>
     <!--------- ERRORS ----------->
     <?php if ($deletion_try == 1 && $deletion_response['success'] == 0) { ?>
         <div class="w-50 mx-auto">
@@ -37,10 +51,6 @@ use OpenEMR\Common\Acl\AclMain;
     <?php } ?>
 
     <!---------- FILTERS SECTION ------------->
-    <?php if ($edit) { ?>
-    <button id="clear_filters" class="btn btn-danger"><?php echo xlt("Clear Filters"); ?></button>
-  <?php } ?>
-
     <br  /><br  /><br  />
     <div id="filters">
         <div class="row">
@@ -252,12 +262,6 @@ use OpenEMR\Common\Acl\AclMain;
 
         /* ----------------- End of filter toggles -------------------- */
 
-
-        /* --------- Reset Filters ------ */
-        $('#clear_filters').on("click", function(){
-            top.restoreSession();
-            location.reload();
-        });
     });
 
     /* Bring in the DateToYYYYMMDD_js function */

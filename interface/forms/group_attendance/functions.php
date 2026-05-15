@@ -14,6 +14,7 @@
 
 require_once(dirname(__FILE__) . "/../../../library/api.inc");
 require_once(dirname(__FILE__) . "/../../../library/forms.inc");
+require_once(dirname(__FILE__) . "/../../../library/therapy_group_absence_autodischarge.php");
 require_once(dirname(__FILE__) . "/../../../library/patient_tracker.inc.php");
 use OpenEMR\Services\FacilityService;
 $facilityService = new FacilityService();
@@ -55,6 +56,13 @@ function participant_insertions($form_id, $therapy_group, $group_encounter_data,
                 $pc_eid = insert_patient_appt($pid, $therapy_group, $appt_data['pc_aid'], $appt_data['pc_eventDate'], $appt_data['pc_startTime'], $patient);
                 manage_tracker_status($appt_data['pc_eventDate'], $appt_data['pc_startTime'], $pc_eid, $pid, $appt_data['pc_aid'], $patient['status'], $appt_data['pc_room'], $encounter_id);
             }
+        }
+    }
+
+    if (!empty($therapy_group)) {
+        $gid = (int) $therapy_group;
+        foreach (array_keys($patientData) as $apPid) {
+            therapy_group_absence_maybe_discharge_pid((int) $apPid, $gid);
         }
     }
 }
